@@ -9,7 +9,7 @@ import { STATUSES, STATUS_LABEL, addDays, addLeads, createStore, dueFollowUps, p
 import { buildLanding } from "./landing.mjs";
 import { buildMessages, buildOrderReply, DEFAULT_PROFILE } from "./message.mjs";
 import { search2gis } from "./twogis.mjs";
-import { CATEGORIES, discover } from "./discover.mjs";
+import { CATEGORIES, CATEGORY_GROUPS, discover } from "./discover.mjs";
 import { analyzeOrder, summarize } from "./avito.mjs";
 import { AI_PROVIDERS, askAI, messageWithAI, parseJSON, scoreOrderWithAI } from "./ai.mjs";
 
@@ -82,6 +82,7 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
         statuses: STATUSES.map((s) => ({ id: s, label: STATUS_LABEL[s] })),
         due: dueFollowUps(leads).map((l) => l.id),
         categories: CATEGORIES,
+        categoryGroups: CATEGORY_GROUPS,
       };
     }
     if (method === "GET" && p === "/api/orders") {

@@ -112,3 +112,8 @@ dialog {
 dialog::backdrop { background: rgba(0,0,0,.6); }
 .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
 a { color: var(--accent); }
+
+/* Группы категорий в блоке «Категории бизнеса» */
+.catgroup { margin-bottom: 14px; }
+.catgroup:last-child { margin-bottom: 0; }
+.catgroup-t { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 7px; }

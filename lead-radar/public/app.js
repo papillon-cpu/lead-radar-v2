@@ -1,6 +1,6 @@
 // Лид-радар: рабочий стол. Три панели — поиск, отбор, карточка клиента.
 const $ = (s) => document.querySelector(s);
-const state = { leads: [], orders: [], profile: {}, statuses: [], selected: null, categories: [] };
+const state = { leads: [], orders: [], profile: {}, statuses: [], selected: null, categories: [], categoryGroups: [] };
 
 const STATUS_LABEL = {
   new: "Новый", audited: "Проверен", drafted: "Сообщение готово", contacted: "Написали",
@@ -28,6 +28,7 @@ async function load() {
   state.profile = data.profile || {};
   state.statuses = data.statuses || [];
   state.categories = data.categories || [];
+  state.categoryGroups = data.categoryGroups || [];
   renderCats();
   renderQueue();
   renderSettings();
@@ -38,8 +39,15 @@ async function load() {
 const findLead = (id) => state.leads.find((l) => l.id === id);
 
 function renderCats() {
-  $("#cats").innerHTML = state.categories
-    .map((c) => `<button data-cat="${esc(c)}">${esc(c)}</button>`)
+  const groups = state.categoryGroups?.length
+    ? state.categoryGroups
+    : [{ group: "", items: state.categories || [] }];
+  $("#cats").innerHTML = groups
+    .map(
+      (g) => `<div class="catgroup"><div class="catgroup-t">${esc(g.group)}</div><div class="chips">` +
+        g.items.map((c) => `<button data-cat="${esc(c)}">${esc(c)}</button>`).join("") +
+        `</div></div>`
+    )
     .join("");
   $("#cats").onclick = (e) => {
     const b = e.target.closest("button[data-cat]");
