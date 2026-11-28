@@ -119,6 +119,24 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
   async function handle(method, url, body) {
     const p = url.pathname;
 
+    // CSV-выгрузка базы лидов для звонков и таблицы.
+    if (method === "GET" && p === "/api/leads.csv") {
+      const leads = store.load();
+      const q = (s) => `"${String(s ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
+      const head = ["id", "name", "niche", "city", "phone", "site", "telegram", "status", "audit_score", "problems", "first_message"];
+      const rows = [head.join(";")];
+      for (const l of leads) {
+        const a = l.audit || {};
+        const m = l.messages || {};
+        rows.push([
+          l.id, l.name, l.niche, l.city, l.phone, l.site, l.telegram, l.status,
+          a.score ?? "", (Array.isArray(a.problems) ? a.problems.join(", ") : ""),
+          (m.first || "").replace(/\r?\n/g, " "),
+        ].map(q).join(";"));
+      }
+      return { __csv: "\uFEFF" + rows.join("\r\n") };
+    }
+
     if (method === "GET" && p === "/api/state") {
       const leads = store.load();
       const prof = loadProfile();
@@ -361,6 +379,16 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
       return { ...add, imported: items.length };
     }
 
+    if (method === "POST" && p === "/api/leads/delete") {
+      const id = String(body.id || "").trim();
+      if (!id) return { httpStatus: 400, error: "Нужен id лида" };
+      const leads = store.load();
+      const before = leads.length;
+      const kept = leads.filter((x) => x.id !== id);
+      store.save(kept);
+      return { removed: before - kept.length, total: kept.length };
+    }
+
     if (method === "POST" && p === "/api/search") {
       const key = process.env.TWOGIS_KEY || loadProfile().twogisKey;
       const found = await search({ query: String(body.query || ""), city: String(body.city || ""), key, pages: Number(body.pages) || 1 });
@@ -381,11 +409,18 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
     }
 
     // «Подготовить до N»: массово проверить сайты и собрать сообщения для первых N лидов очереди.
+    // Можно передать ids: [...] — тогда готовятся только эти лиды (в любом порядке).
     if (method === "POST" && p === "/api/prepare") {
       const prof = loadProfile();
       const n = Math.min(Number(body.limit) || 10, 30);
       const leads = store.load();
-      const todo = leads.filter((l) => !["won", "lost", "skip"].includes(l.status)).slice(0, n);
+      let todo;
+      if (Array.isArray(body.ids) && body.ids.length) {
+        const want = new Set(body.ids.map(String));
+        todo = leads.filter((l) => want.has(String(l.id)));
+      } else {
+        todo = leads.filter((l) => !["won", "lost", "skip"].includes(l.status)).slice(0, n);
+      }
       let audited = 0;
       let drafted = 0;
       for (const l of todo) {
@@ -537,6 +572,7 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
       try {
         const out = await handle(method, url, body);
         if (out?.httpStatus) return send(res, out.httpStatus, { error: out.error || "Ошибка" });
+        if (out?.__csv) return send(res, 200, out.__csv, "text/csv; charset=utf-8");
         return send(res, 200, out);
       } catch (e) {
         return send(res, 500, { error: String(e?.message || e) });

@@ -70,9 +70,16 @@
     <div class="card">
       <div class="row space">
         <h2>Очередь клиентов</h2>
-        <label class="check"><input type="checkbox" id="onlyActive" checked /> активные</label>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="onlyActive" checked /> активные</label>
+          <label class="check"><input type="checkbox" id="onlyPhone" /> с телефоном</label>
+        </div>
       </div>
       <input id="filter" class="filter" placeholder="Фильтр по названию или городу" />
+      <div class="row space">
+        <span class="muted small">CSV с телефонами, оценкой сайта и готовыми сообщениями — для Excel</span>
+        <button id="csvBtn" class="ghost">Скачать CSV</button>
+      </div>
       <div id="queue" class="queue"></div>
     </div>
   </section>

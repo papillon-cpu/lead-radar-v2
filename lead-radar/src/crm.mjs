@@ -37,12 +37,29 @@ export const host = (s) => {
   }
 };
 
+/** Нормализует название: убирает кавычки и организационно-правовые формы (ООО, АО, ТОО…). */
+export function normName(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/["«»']/g, " ")
+    .replace(/(^|[\s(])(ооо|оао|пао|ао|тоо|зоо|гк|нпо|нпп|ип)([\s)]|$)/g, "$1 ")
+    .replace(/[^a-zа-я0-9]/gi, "");
+}
+
+/** Нормализует город: убирает «г.», «г.о.», «обл.», приводит к нижнему регистру без знаков. */
+export function normCity(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/^(г\.|г\s|г\.о\.|обл\.|город)\s*/g, "")
+    .replace(/[^a-zа-я0-9]/gi, "");
+}
+
 /** Ключ для поиска дублей: ссылка на заказ, потом телефон, потом сайт, потом название и город. */
 export function dedupeKey(l) {
   if (l.url) return "u:" + String(l.url).replace(/\/+$/, "");
   if (digits(l.phone).length === 10) return "p:" + digits(l.phone);
   if (l.site && host(l.site)) return "s:" + host(l.site);
-  return "n:" + String(l.name || "").toLowerCase().replace(/[^a-zа-я0-9]/gi, "") + "|" + String(l.city || "").toLowerCase();
+  return "n:" + normName(l.name) + "|" + normCity(l.city);
 }
 
 export function makeLead(input) {

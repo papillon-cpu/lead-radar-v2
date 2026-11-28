@@ -59,9 +59,11 @@ function renderCats() {
 
 function visibleLeads() {
   const onlyActive = $("#onlyActive").checked;
+  const onlyPhone = $("#onlyPhone").checked;
   const f = $("#filter").value.trim().toLowerCase();
   return state.leads.filter((l) => {
     if (onlyActive && !ACTIVE.includes(l.status)) return false;
+    if (onlyPhone && !l.phone) return false;
     if (!f) return true;
     return (l.name + " " + l.city + " " + l.niche).toLowerCase().includes(f);
   });
@@ -297,8 +299,12 @@ async function openSettings() {
 
 $("#settingsBtn").onclick = openSettings;
 $("#searchBtn").onclick = doSearch;
+$("#csvBtn").onclick = () => {
+  window.open("/api/leads.csv", "_blank");
+};
 $("#filter").oninput = renderQueue;
 $("#onlyActive").onchange = renderQueue;
+$("#onlyPhone").onchange = renderQueue;
 $("#refreshOrders").onclick = loadOrders;
 $("#importAvito").onclick = async () => {
   const r = await api("/api/avito/queue", { method: "POST", body: {} });
