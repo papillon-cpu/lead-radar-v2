@@ -365,7 +365,15 @@ async function openSettings() {
 $("#settingsBtn").onclick = openSettings;
 $("#searchBtn").onclick = doSearch;
 $("#csvBtn").onclick = () => {
-  window.open("/api/leads.csv", "_blank");
+  const city = $("#cityFilter") ? $("#cityFilter").value : "";
+  const niche = $("#nicheFilter") ? $("#nicheFilter").value : "";
+  const phone = $("#onlyPhone") && $("#onlyPhone").checked ? "1" : "";
+  const p = new URLSearchParams();
+  if (city) p.set("city", city);
+  if (niche) p.set("niche", niche);
+  if (phone) p.set("phone", phone);
+  const qs = p.toString();
+  window.open("/api/leads.csv" + (qs ? "?" + qs : ""), "_blank");
 };
 $("#landingsBtn").onclick = loadLandings;
 $("#filter").oninput = renderQueue;

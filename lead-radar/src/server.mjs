@@ -130,10 +130,16 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
     // CSV-выгрузка базы лидов для звонков и таблицы.
     if (method === "GET" && p === "/api/leads.csv") {
       const leads = store.load();
+      const fCity = (url.searchParams.get("city") || "").trim();
+      const fNiche = (url.searchParams.get("niche") || "").trim();
+      const fPhone = url.searchParams.get("phone") === "1";
       const q = (s) => `"${String(s ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
       const head = ["id", "name", "niche", "city", "phone", "site", "telegram", "status", "audit_score", "problems", "first_message"];
       const rows = [head.join(";")];
       for (const l of leads) {
+        if (fCity && l.city !== fCity) continue;
+        if (fNiche && l.niche !== fNiche) continue;
+        if (fPhone && !l.phone) continue;
         const a = l.audit || {};
         const m = l.messages || {};
         rows.push([
