@@ -1,7 +1,7 @@
 // Лид-радар v2 — сервер: лиды, заказы Авито, ИИ-оценка и черновики ответов.
 // Данные в /data (живут между деплоями). Ничего не отправляется наружу само: только черновики.
 import { createServer } from "node:http";
-import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditSite } from "./audit.mjs";
@@ -149,6 +149,20 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
         categories: CATEGORIES,
         categoryGroups: CATEGORY_GROUPS,
       };
+    }
+    if (method === "GET" && p === "/api/landings") {
+      const dir = path.join(dataDir, "landings");
+      if (!existsSync(dir)) return { landings: [], count: 0 };
+      const ids = readdirSync(dir).filter((n) => /^[a-f0-9]{10}$/.test(n));
+      const byId = new Map(store.load().map((l) => [l.id, l]));
+      const landings = ids
+        .map((lid) => {
+          const l = byId.get(lid);
+          if (!l) return null;
+          return { id: lid, name: l.name, niche: l.niche, city: l.city, phone: l.phone, url: `/preview/${lid}/` };
+        })
+        .filter(Boolean);
+      return { landings, count: landings.length };
     }
     if (method === "GET" && p === "/api/orders") {
       return { orders: loadOrders() };

@@ -6,7 +6,10 @@
 //
 // Ограничение: OSM наполняется добровольцами, поэтому в Москве данных много, а в малых городах — меньше.
 
+// Зеркала Overpass часто перегружены и отдают 000/таймаут. Рабочие идут первыми,
+// остальные — резерв. Проверено 28.11.2026.
 const ENDPOINTS = [
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
