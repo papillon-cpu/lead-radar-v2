@@ -1,30 +1,27 @@
-name: Sync to GitHub
-
+name: sync
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-  workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - name: Mirror files
+          fetch-depth: 0
+      - name: Pull sources from deployed app
+        env:
+          BASE: https://lead-radar.spru.run/repo
         run: |
-          git config user.name 'spru-bot'
-          git config user.email 'bot@spru.run'
-          for f in README.md lead-radar/src/ai.mjs lead-radar/src/audit.mjs lead-radar/src/avito.mjs lead-radar/src/crm.mjs lead-radar/src/discover.mjs lead-radar/src/egrul.mjs lead-radar/src/jobs.mjs lead-radar/src/landing.mjs lead-radar/src/message.mjs lead-radar/src/osm.mjs lead-radar/src/server.mjs lead-radar/src/twogis.mjs lead-radar/src/yandex.mjs lead-radar/package.json lead-radar/public/index.html lead-radar/public/app.js lead-radar/public/style.css handoff/README.md handoff/scripts/collect.mjs handoff/scripts/disk_cleanup.ps1 handoff/scripts/lab_client.py handoff/scripts/bridge_client.ps1 handoff/scripts/START_BRIDGE_ASCII.bat handoff/scripts/AUTOSTART_ASCII.bat handoff/scripts/START_BRIDGE_ASCII.txt handoff/scripts/start_bridge.bat handoff/scripts/install_bridge.bat handoff/scripts/crm.mjs handoff/scripts/osm.mjs handoff/scripts/server.mjs handoff/scripts/discover.mjs handoff/scripts/jobs.mjs handoff/scripts/landing.mjs handoff/scripts/message.mjs handoff/scripts/audit.mjs handoff/scripts/ai.mjs handoff/scripts/avito.mjs handoff/scripts/egrul.mjs handoff/scripts/twogis.mjs handoff/scripts/yandex.mjs avito-scanner/manifest.json avito-scanner/content.js avito-scanner/popup.html avito-scanner/popup.js avito-scanner/scanner-fn.js avito-scanner/README.md; do
-            mkdir -p "\$(dirname $f)"
-            cp "public/repo/$f" "$f" 2>/dev/null || echo "skip $f"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for f in README.md lead-radar/src/ai.mjs lead-radar/src/audit.mjs lead-radar/src/avito.mjs lead-radar/src/crm.mjs lead-radar/src/discover.mjs lead-radar/src/egrul.mjs lead-radar/src/jobs.mjs lead-radar/src/landing.mjs lead-radar/src/message.mjs lead-radar/src/osm.mjs lead-radar/src/server.mjs lead-radar/src/twogis.mjs lead-radar/src/yandex.mjs lead-radar/package.json lead-radar/public/index.html lead-radar/public/app.js lead-radar/public/style.css handoff/README.md handoff/files/chatgpt_prompt.txt handoff/scripts/collect.mjs handoff/scripts/disk_cleanup.ps1 handoff/scripts/lab_client.py handoff/scripts/bridge_client.ps1 handoff/scripts/START_BRIDGE_ASCII.bat handoff/scripts/AUTOSTART_ASCII.bat handoff/scripts/START_BRIDGE_ASCII.txt handoff/scripts/start_bridge.bat handoff/scripts/install_bridge.bat handoff/scripts/crm.mjs handoff/scripts/osm.mjs handoff/scripts/server.mjs handoff/scripts/discover.mjs handoff/scripts/jobs.mjs handoff/scripts/landing.mjs handoff/scripts/message.mjs handoff/scripts/audit.mjs handoff/scripts/ai.mjs handoff/scripts/avito.mjs handoff/scripts/egrul.mjs handoff/scripts/twogis.mjs handoff/scripts/yandex.mjs avito-scanner/manifest.json avito-scanner/content.js avito-scanner/popup.html avito-scanner/popup.js avito-scanner/scanner-fn.js avito-scanner/README.md; do
+            mkdir -p "$(dirname "$f")"
+            curl -fsSL "$BASE/$f" -o "$f" || echo "no changes for $f"
           done
-      - name: Commit and push
-        run: |
           git add -A
-          git diff --staged --quiet || (git commit -m 'chore: sync from Spru app' && git push)
+          git commit -m "sync: ${{ github.sha }}" | echo "no changes" || true
+          git push
