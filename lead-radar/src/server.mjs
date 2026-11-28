@@ -11,6 +11,7 @@ import { buildMessages, buildOrderReply, DEFAULT_PROFILE } from "./message.mjs";
 import { search2gis } from "./twogis.mjs";
 import { CATEGORIES, CATEGORY_GROUPS, discover } from "./discover.mjs";
 import { analyzeOrder, summarize } from "./avito.mjs";
+import { collectJobs, JOB_SOURCES } from "./jobs.mjs";
 import { AI_PROVIDERS, askAI, messageWithAI, parseJSON, scoreOrderWithAI } from "./ai.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,6 +24,7 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
   const store = createStore(path.join(dataDir, "leads.json"));
   const profileFile = path.join(dataDir, "profile.json");
   const ordersFile = path.join(dataDir, "avito-orders.json");
+  const jobsFile = path.join(dataDir, "jobs.json");
 
   const loadProfile = () => {
     let saved = {};
@@ -54,6 +56,17 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
   const saveOrders = (o) => {
     mkdirSync(dataDir, { recursive: true });
     writeFileSync(ordersFile, JSON.stringify(o, null, 2));
+  };
+  const loadJobs = () => {
+    try {
+      return JSON.parse(readFileSync(jobsFile, "utf8"));
+    } catch {
+      return [];
+    }
+  };
+  const saveJobs = (j) => {
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(jobsFile, JSON.stringify(j, null, 2));
   };
 
   const ID = /^[a-f0-9]{10}$/;
@@ -150,7 +163,7 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
         leads,
         picks.map((o) => ({
           name: o.title || "Заказ с Авито",
-          niche: (o.services || []).map((s) => s.label || s).join(", ") || "заказ с Авито",
+          niche: o.niche || (o.services || []).map((s) => s.label || s).join(", ") || "заказ с Авито",
           city: o.city || "",
           source: "Авито",
           service: (o.services || []).map((s) => s.label || s).join(", "),
@@ -224,6 +237,46 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
           phone: o.phone || "",
           site: "",
           notes: o.reason || "",
+        }))
+      );
+      store.save(leads);
+      return { ...add, orders: picks.length };
+    }
+
+    // Заказы с открытых площадок: FL.ru, Kwork, Connect, Telegram, VK.
+    if (method === "GET" && p === "/api/jobs") {
+      const jobs = loadJobs();
+      return { sources: JOB_SOURCES, total: jobs.length, orders: jobs };
+    }
+
+    if (method === "POST" && p === "/api/jobs/collect") {
+      const sources = Array.isArray(body.sources) && body.sources.length ? body.sources : JOB_SOURCES.map((s) => s.id);
+      const res = await collectJobs({ sources, fetchImpl, limit: Number(body.limit) || 120 });
+      const prev = loadJobs();
+      const seen = new Set(prev.map((o) => o.url));
+      const fresh = res.orders.filter((o) => !seen.has(o.url));
+      const merged = [...fresh, ...prev].slice(0, 400);
+      saveJobs(merged);
+      return { added: fresh.length, total: merged.length, collected: res.total, errors: res.errors };
+    }
+
+    // Заказы с площадок в очередь лидов.
+    if (method === "POST" && p === "/api/jobs/import") {
+      const jobs = loadJobs();
+      const picks = jobs.filter((o) => (o.score || 0) > 0);
+      const leads = store.load();
+      const add = addLeads(
+        leads,
+        picks.map((o) => ({
+          name: o.title || "Заказ с площадки",
+          niche: o.niche || (o.services || []).join(", ") || "заказ на разработку",
+          city: "",
+          source: o.source || "",
+          service: (o.services || []).join(", "),
+          url: o.url || "",
+          phone: "",
+          site: "",
+          notes: `${o.source || ""}${o.budget ? " · Бюджет: " + o.budget : ""}\n${(o.text || "").slice(0, 600)}`,
         }))
       );
       store.save(leads);

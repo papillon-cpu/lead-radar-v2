@@ -193,6 +193,56 @@ async function loadOrders() {
   }
 }
 
+async function loadJobs() {
+  try {
+    const r = await api("/api/jobs");
+    const list = r.orders || [];
+    $("#jobsBox").innerHTML = list.length
+      ? `${list.length} заказов с площадок`
+      : "Пока пусто — нажмите «Собрать заказы».";
+    $("#jobsList").innerHTML = list
+      .slice(0, 40)
+      .map(
+        (o, i) =>
+          `<div class="jobrow"><span class="score">${o.score || 0}</span>` +
+          `<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.title || "").slice(0, 90)}</a>` +
+          `<span class="src">${esc(o.source || "")}</span>` +
+          `<span class="muted small">${esc((o.services || []).join(", "))}${o.budget ? " · " + esc(o.budget) : ""}</span></div>`
+      )
+      .join("");
+  } catch {
+    $("#jobsBox").textContent = "Не удалось загрузить заказы с площадок";
+  }
+}
+
+$("#collectJobs").onclick = async (e) => {
+  e.target.disabled = true;
+  const old = e.target.textContent;
+  e.target.textContent = "Собираю…";
+  try {
+    const r = await api("/api/jobs/collect", { method: "POST", body: {} });
+    $("#jobsBox").innerHTML = `Добавлено ${r.added} новых, всего ${r.total}. Собрано на площадках: ${r.collected}.` +
+      (r.errors?.length ? `<br><span class="muted small">${esc(r.errors.join("; "))}</span>` : "");
+    await loadJobs();
+  } catch (err) {
+    $("#jobsBox").textContent = "Ошибка: " + err.message;
+  } finally {
+    e.target.disabled = false;
+    e.target.textContent = old;
+  }
+};
+
+$("#importJobs").onclick = async (e) => {
+  e.target.disabled = true;
+  try {
+    const r = await api("/api/jobs/import", { method: "POST", body: {} });
+    $("#jobsBox").textContent = `В очередь добавлено лидов: ${r.added} из ${r.orders} заказов.`;
+    await load();
+  } finally {
+    e.target.disabled = false;
+  }
+};
+
 async function doSearch() {
   const q = $("#q").value.trim();
   if (!q) return ($("#searchMsg").textContent = "Укажите нишу или услугу");
@@ -295,3 +345,4 @@ $("#settings").addEventListener("close", async () => {
 
 load();
 loadOrders();
+loadJobs();
