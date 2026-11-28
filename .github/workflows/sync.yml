@@ -10,24 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Pull sources from deployed app
+        env:
+          BASE: https://lead-radar.spru.run/repo
         run: |
-          set -e
-          BASE=https://lead-radar.spru.run/repo
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          for f in README.md \
-            lead-radar/src/ai.mjs lead-radar/src/audit.mjs lead-radar/src/avito.mjs lead-radar/src/crm.mjs \
-            lead-radar/src/discover.mjs lead-radar/src/egrul.mjs lead-radar/src/yandex.mjs \
-            lead-radar/src/jobs.mjs \
-            lead-radar/src/landing.mjs lead-radar/src/message.mjs lead-radar/src/server.mjs lead-radar/src/twogis.mjs \
-            lead-radar/public/index.html lead-radar/public/app.js lead-radar/public/style.css \
-            lead-radar/package.json \
-            avito-scanner/manifest.json avito-scanner/popup.html avito-scanner/popup.js avito-scanner/popup.css \
-            avito-scanner/content.js avito-scanner/avito-scan-fn.js avito-scanner/README.md; do
+          for f in README.md lead-radar/src/ai.mjs lead-radar/src/audit.mjs lead-radar/src/avito.mjs lead-radar/src/crm.mjs lead-radar/src/discover.mjs lead-radar/src/egrul.mjs lead-radar/src/jobs.mjs lead-radar/src/landing.mjs lead-radar/src/message.mjs lead-radar/src/server.mjs lead-radar/src/twogis.mjs lead-radar/src/yandex.mjs lead-radar/src/osm.mjs lead-radar/package.json lead-radar/public/index.html lead-radar/public/app.js lead-radar/public/style.css lead-radar/public/avito-scanner/manifest.json avito-scanner/manifest.json avito-scanner/content.js avito-scanner/popup.html avito-scanner/popup.js avito-scanner/scanner-fn.js avito-scanner/README.md; do
             mkdir -p "$(dirname "$f")"
-            curl -fsSL "$BASE/$f" -o "$f"
+            curl -fsSL "$BASE/$f" -o "$f" || echo "no changes for $f"
           done
+          mkdir -p "$(dirname "$f")"
           git add -A
-          git commit -m "sync: обновление исходников из приложения" || echo "no changes"
+          git commit -m "sync: ${{ github.sha }}" | echo "no changes" || true
           git push
