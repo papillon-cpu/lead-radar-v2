@@ -53,6 +53,7 @@ async function load() {
   state.categories = data.categories || [];
   state.categoryGroups = data.categoryGroups || [];
   renderCats();
+  renderCityFilter();
   renderQueue();
   renderSettings();
   $("#queueCount").textContent = `${state.leads.filter((l) => ACTIVE.includes(l.status)).length} в очереди`;
@@ -83,17 +84,39 @@ function renderCats() {
 function visibleLeads() {
   const onlyActive = $("#onlyActive").checked;
   const onlyPhone = $("#onlyPhone").checked;
+  const citySel = $("#cityFilter") ? $("#cityFilter").value : "";
   const f = $("#filter").value.trim().toLowerCase();
   return state.leads.filter((l) => {
     if (onlyActive && !ACTIVE.includes(l.status)) return false;
     if (onlyPhone && !l.phone) return false;
+    if (citySel && l.city !== citySel) return false;
     if (!f) return true;
     return (l.name + " " + l.city + " " + l.niche).toLowerCase().includes(f);
   });
 }
 
+function renderCityFilter() {
+  const sel = $("#cityFilter");
+  if (!sel) return;
+  const cur = sel.value;
+  const counts = {};
+  state.leads.forEach((l) => {
+    if (l.city) counts[l.city] = (counts[l.city] || 0) + 1;
+  });
+  const cities = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  sel.innerHTML =
+    '<option value="">Все города (' + state.leads.length + ")</option>" +
+    cities.map((c) => `<option value="${esc(c)}">${esc(c)} (${counts[c]})</option>`).join("");
+  sel.value = cur;
+}
+
 function renderQueue() {
   const list = visibleLeads();
+  const cc = $("#cityCount");
+  if (cc) {
+    const phones = list.filter((l) => l.phone).length;
+    cc.textContent = `Показано ${list.length}, с телефоном ${phones}`;
+  }
   $("#queue").innerHTML = list.length
     ? list
         .map((l) => {
@@ -330,6 +353,7 @@ $("#landingsBtn").onclick = loadLandings;
 $("#filter").oninput = renderQueue;
 $("#onlyActive").onchange = renderQueue;
 $("#onlyPhone").onchange = renderQueue;
+$("#cityFilter").onchange = renderQueue;
 $("#refreshOrders").onclick = loadOrders;
 $("#importAvito").onclick = async () => {
   const r = await api("/api/avito/queue", { method: "POST", body: {} });

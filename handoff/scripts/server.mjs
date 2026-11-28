@@ -91,16 +91,24 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
     mkdirSync(dataDir, { recursive: true });
     writeFileSync(ordersFile, JSON.stringify(o, null, 2));
   };
+  // Заказы тоже кэшируем в памяти: сбор площадок и импорт идут параллельно,
+  // иначе более поздняя запись затирала бы более раннюю.
+  let jobsCache = null;
   const loadJobs = () => {
-    try {
-      return JSON.parse(readFileSync(jobsFile, "utf8"));
-    } catch {
-      return [];
+    if (!jobsCache) {
+      try {
+        const parsed = JSON.parse(readFileSync(jobsFile, "utf8"));
+        jobsCache = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        jobsCache = [];
+      }
     }
+    return jobsCache;
   };
   const saveJobs = (j) => {
+    if (Array.isArray(j)) jobsCache = j;
     mkdirSync(dataDir, { recursive: true });
-    writeFileSync(jobsFile, JSON.stringify(j, null, 2));
+    writeFileSync(jobsFile, JSON.stringify(jobsCache, null, 2));
   };
 
   const ID = /^[a-f0-9]{10}$/;

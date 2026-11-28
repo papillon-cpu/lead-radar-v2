@@ -1,6 +1,6 @@
 // Таблица клиентов в обычном файле data/leads.json. Без базы данных: вы можете открыть и поправить её руками.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 export const STATUSES = ["new", "audited", "drafted", "contacted", "replied", "call", "won", "lost", "skip"];
@@ -9,22 +9,65 @@ export const STATUS_LABEL = {
   call: "Созвон", won: "Клиент", lost: "Отказ", skip: "Пропустить",
 };
 
+/**
+ * Хранилище лидов в обычном JSON-файле.
+ *
+ * Важно: запросы к радару идут параллельно (сборщики импортируют города, аудит и
+ * генерация сообщений крутятся одновременно). Если каждый запрос читает файл заново
+ * и потом пишет его целиком, более ранняя запись затирается более поздней — лиды
+ * «пропадают». Поэтому держим один общий массив в памяти: все правки идут в него,
+ * на диск пишем этот же массив. Плюс следим за mtime файла, чтобы ручная правка
+ * в data/leads.json тоже подхватывалась.
+ */
 export function createStore(file) {
   const dir = path.dirname(file);
-  const load = () => {
+  let cache = null;
+  let lastMtime = 0;
+
+  const readFile_ = () => {
     if (!existsSync(file)) return [];
     try {
-      return JSON.parse(readFileSync(file, "utf8"));
+      const mtime = statSync(file).mtimeMs;
+      const parsed = JSON.parse(readFileSync(file, "utf8"));
+      lastMtime = mtime;
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
     }
   };
+
+  const load = () => {
+    if (!cache) {
+      cache = readFile_();
+      return cache;
+    }
+    try {
+      const mtime = statSync(file).mtimeMs;
+      if (mtime > lastMtime) {
+        const fresh = readFile_();
+        // ручная правка важнее нашего кэша только если в ней есть новые лиды
+        if (fresh.length >= cache.length) cache = fresh;
+        else lastMtime = mtime;
+      }
+    } catch {
+      /* файла ещё нет — работаем с кэшем */
+    }
+    return cache;
+  };
+
   const save = (leads) => {
+    if (Array.isArray(leads)) cache = leads;
     mkdirSync(dir, { recursive: true });
     const tmp = file + ".tmp";
-    writeFileSync(tmp, JSON.stringify(leads, null, 2));
+    writeFileSync(tmp, JSON.stringify(cache, null, 2));
     renameSync(tmp, file);
+    try {
+      lastMtime = statSync(file).mtimeMs;
+    } catch {
+      lastMtime = 0;
+    }
   };
+
   return { load, save };
 }
 
