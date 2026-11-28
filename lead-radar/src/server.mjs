@@ -626,13 +626,18 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
 
   const readBody = (req) =>
     new Promise((resolve) => {
-      let raw = "";
+      // Копим буферами, а не строками: chunk может разрезать многобайтный UTF-8
+      // посреди кириллицы, и raw += c превращал символ в два "�".
+      const chunks = [];
+      let size = 0;
       req.on("data", (c) => {
-        raw += c;
-        if (raw.length > 8 * 1024 * 1024) req.destroy();
+        chunks.push(c);
+        size += c.length;
+        if (size > 8 * 1024 * 1024) req.destroy();
       });
       req.on("end", () => {
         try {
+          const raw = Buffer.concat(chunks).toString("utf8");
           resolve(raw ? JSON.parse(raw) : {});
         } catch {
           resolve({});

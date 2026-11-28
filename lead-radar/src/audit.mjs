@@ -82,6 +82,39 @@ export function analyzeHtml(html, { https = true, loadMs = null, status = 200 } 
   return { ...f, score: Math.min(100, score), problems };
 }
 
+/** Читает HTML с учётом charset: кириллические сайты на windows-1251 при UTF-8 давали мусор в заголовке. */
+async function readHtml(res) {
+  const buf = Buffer.from(await res.arrayBuffer());
+  const head = buf.subarray(0, 4096).toString("latin1");
+  const headerCharset = /charset\s*=\s*["']?([\w-]+)/i.exec(res.headers.get("content-type") || "")?.[1];
+  const metaCharset = /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(head)?.[1];
+  const declared = (headerCharset || metaCharset || "").toLowerCase();
+  // Ярлыки вроде "win-1251" Node не знает: приводим к каноническим.
+  const CHARSET_ALIASES = {
+    "win-1251": "windows-1251", "win1251": "windows-1251", "cp1251": "windows-1251",
+    "win-1252": "windows-1252", "cp1252": "windows-1252",
+    "koi8r": "koi8-r", "koi8u": "koi8-u", "utf8": "utf-8",
+  };
+  const charset = CHARSET_ALIASES[declared] || declared;
+  let text;
+  if (charset && !/utf-?8/.test(charset) && /1251|1252|866|koi8|windows-/.test(charset)) {
+    try {
+      text = new TextDecoder(charset).decode(buf);
+    } catch {
+      text = buf.toString("utf8");
+    }
+  } else {
+    text = buf.toString("utf8");
+    // Заявленный UTF-8, но байты невалидны: пробуем windows-1251.
+    if (text.includes("\uFFFD") && /1251|koi8|866/.test(charset)) {
+      try {
+        text = new TextDecoder("windows-1251").decode(buf);
+      } catch {}
+    }
+  }
+  return text.slice(0, 2_000_000);
+}
+
 export async function auditSite(input, { timeoutMs = 12000, fetchImpl = fetch } = {}) {
   const url = normalizeUrl(input);
   if (!url) return { url: null, reachable: false, noSite: true, score: 100, problems: ["сайт не указан"] };
@@ -93,7 +126,7 @@ export async function auditSite(input, { timeoutMs = 12000, fetchImpl = fetch } 
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetchImpl(url, { signal: ctrl.signal, redirect: "follow", headers: { "user-agent": BROWSER_UA, accept: "text/html", "accept-language": "ru-RU,ru;q=0.9" } });
-    const html = (await res.text()).slice(0, 2_000_000);
+    const html = await readHtml(res);
     const finalUrl = res.url || url;
     if (!res.ok) {
       return { url: finalUrl, reachable: false, status: res.status, noSite: false, score: 90, problems: [`сайт отвечает ошибкой ${res.status}`] };

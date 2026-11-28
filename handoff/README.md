@@ -168,7 +168,7 @@ node collect.mjs
 ```
 GET https://lead-radar.spru.run/api/state
 ```
-В ответе: `leads` (11918 штук, 11390 с телефоном, 8976 с сайтом, 4462 с аудитом, 11918 с готовым черновиком), `categories` (100 городов, 54 ниш в 6 группах), `due` (очередь на аудит).
+В ответе: `leads` (11918 штук, 11390 с телефоном, 8976 с сайтом, 4622 с аудитом, 11918 с готовым черновиком), `categories` (100 городов, 54 ниш в 6 группах), `due` (очередь на аудит).
 
 Каждый лид: `id, name, niche, city, phone, site, telegram, source, service, url, status, audit {score, problems[]}, messages {first}` — `messages.first` уже содержит готовый черновик первого сообщения, собранный под нишу.
 
