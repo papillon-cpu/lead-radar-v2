@@ -98,6 +98,7 @@ button:disabled { opacity: .5; cursor: default; }
 .badge.ok { background: rgba(53,192,122,.15); color: var(--ok); }
 .badge.warn { background: rgba(224,163,62,.15); color: var(--warn); }
 .badge.info { background: rgba(76,141,255,.15); color: var(--accent); }
+.badge.hot { background: rgba(255,107,74,.18); color: #ff6b4a; }
 .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; font-size: 13px; margin: 10px 0; }
 .kv dt { color: var(--muted); font-size: 11px; letter-spacing: .1em; }
 .kv dd { margin: 0; word-break: break-word; }

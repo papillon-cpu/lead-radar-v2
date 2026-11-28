@@ -57,7 +57,8 @@ async function load() {
   renderNicheFilter();
   renderQueue();
   renderSettings();
-  $("#queueCount").textContent = `${state.leads.filter((l) => ACTIVE.includes(l.status)).length} в очереди`;
+  const hotN = state.leads.filter(isHot).length;
+  $("#queueCount").textContent = `${state.leads.filter((l) => ACTIVE.includes(l.status)).length} в очереди · 🔥 ${hotN} нужен сайт`;
   if (state.selected) renderCard(findLead(state.selected));
 }
 
@@ -82,15 +83,24 @@ function renderCats() {
   };
 }
 
+function isHot(l) {
+  if (!l.phone || !String(l.phone).trim()) return false;
+  const a = l.audit;
+  if (!a) return !l.site || !String(l.site).trim();
+  return !!a.noSite || (a.score ?? 0) >= 60;
+}
+
 function visibleLeads() {
   const onlyActive = $("#onlyActive").checked;
   const onlyPhone = $("#onlyPhone").checked;
+  const onlyHot = $("#onlyHot") ? $("#onlyHot").checked : false;
   const citySel = $("#cityFilter") ? $("#cityFilter").value : "";
   const nicheSel = $("#nicheFilter") ? $("#nicheFilter").value : "";
   const f = $("#filter").value.trim().toLowerCase();
   return state.leads.filter((l) => {
     if (onlyActive && !ACTIVE.includes(l.status)) return false;
     if (onlyPhone && !l.phone) return false;
+    if (onlyHot && !isHot(l)) return false;
     if (citySel && l.city !== citySel) return false;
     if (nicheSel && l.niche !== nicheSel) return false;
     if (!f) return true;
@@ -140,6 +150,7 @@ function renderQueue() {
         .map((l) => {
           const badges = [];
           if (l.source) badges.push(`<span class="badge">${esc(l.source)}</span>`);
+          if (isHot(l)) badges.push(`<span class="badge hot">🔥 нужен сайт</span>`);
           if (l.audit && l.audit.ok) badges.push(`<span class="badge ok">сайт проверен</span>`);
           else if (l.audit) badges.push(`<span class="badge warn">есть замечания</span>`);
           else badges.push(`<span class="badge">не проверен</span>`);
@@ -457,17 +468,26 @@ $("#csvBtn").onclick = () => {
   const city = $("#cityFilter") ? $("#cityFilter").value : "";
   const niche = $("#nicheFilter") ? $("#nicheFilter").value : "";
   const phone = $("#onlyPhone") && $("#onlyPhone").checked ? "1" : "";
+  const hot = $("#onlyHot") && $("#onlyHot").checked ? "1" : "";
   const p = new URLSearchParams();
   if (city) p.set("city", city);
   if (niche) p.set("niche", niche);
   if (phone) p.set("phone", phone);
+  if (hot) p.set("hot", hot);
   const qs = p.toString();
   window.open("/api/leads.csv" + (qs ? "?" + qs : ""), "_blank");
+};
+$("#hotCsvBtn").onclick = () => {
+  const p = new URLSearchParams();
+  p.set("hot", "1");
+  p.set("phone", "1");
+  window.open("/api/leads.csv?" + p.toString(), "_blank");
 };
 $("#landingsBtn").onclick = loadLandings;
 $("#filter").oninput = renderQueue;
 $("#onlyActive").onchange = renderQueue;
 $("#onlyPhone").onchange = renderQueue;
+if ($("#onlyHot")) $("#onlyHot").onchange = renderQueue;
 $("#cityFilter").onchange = renderQueue;
 $("#nicheFilter").onchange = renderQueue;
 $("#refreshOrders").onclick = loadOrders;

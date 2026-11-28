@@ -124,6 +124,14 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
 
   const aiOpts = (prof) => ({ provider: prof.aiProvider, key: prof.aiKey, model: prof.aiModel, fetchImpl });
 
+  // «Горячий» лид: есть телефон, но нет нормального сайта — самый нужный клиент.
+  const isHotLead = (l) => {
+    if (!l.phone || !l.phone.trim()) return false;
+    const a = l.audit;
+    if (!a) return !l.site || !l.site.trim();
+    return !!a.noSite || (a.score ?? 0) >= 60;
+  };
+
   async function handle(method, url, body) {
     const p = url.pathname;
 
@@ -133,6 +141,8 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
       const fCity = (url.searchParams.get("city") || "").trim();
       const fNiche = (url.searchParams.get("niche") || "").trim();
       const fPhone = url.searchParams.get("phone") === "1";
+      const fNoSite = url.searchParams.get("nosite") === "1";
+      const fHot = url.searchParams.get("hot") === "1";
       const q = (s) => `"${String(s ?? "").replace(/"/g, '""').replace(/\r?\n/g, " ")}"`;
       const head = ["id", "name", "niche", "city", "phone", "site", "telegram", "status", "audit_score", "problems", "first_message"];
       const rows = [head.join(";")];
@@ -140,6 +150,8 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
         if (fCity && l.city !== fCity) continue;
         if (fNiche && l.niche !== fNiche) continue;
         if (fPhone && !l.phone) continue;
+        if (fNoSite && l.site) continue;
+        if (fHot && !isHotLead(l)) continue;
         const a = l.audit || {};
         const m = l.messages || {};
         rows.push([
@@ -154,8 +166,11 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
     if (method === "GET" && p === "/api/state") {
       const leads = store.load();
       const prof = loadProfile();
+      const hot = leads.filter(isHotLead);
       return {
         leads,
+        hotCount: hot.length,
+        hot,
         profile: publicProfile(prof),
         providers: AI_PROVIDERS,
         statuses: STATUSES.map((s) => ({ id: s, label: STATUS_LABEL[s] })),
