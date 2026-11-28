@@ -10,6 +10,7 @@ import { buildLanding } from "./landing.mjs";
 import { buildMessages, buildOrderReply, DEFAULT_PROFILE } from "./message.mjs";
 import { search2gis } from "./twogis.mjs";
 import { CATEGORIES, CATEGORY_GROUPS, discover } from "./discover.mjs";
+import { searchOSM } from "./osm.mjs";
 import { analyzeOrder, summarize } from "./avito.mjs";
 import { collectJobs, JOB_SOURCES } from "./jobs.mjs";
 import { AI_PROVIDERS, askAI, messageWithAI, parseJSON, scoreOrderWithAI } from "./ai.mjs";
@@ -20,11 +21,44 @@ const PUBLIC_DIR = path.join(ROOT, "public");
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8" };
 
+// ---------- OpenStreetMap: фоновый сбор с кэшем на диске ----------
+
+const osmJobs = new Map(); // ключ -> промис, чтобы не запускать одно и то же дважды
+
+function readOsmCache(file) {
+  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return {}; }
+}
+
+function writeOsmCache(file, cache) {
+  const keys = Object.keys(cache);
+  if (keys.length > 200) for (const k of keys.slice(0, keys.length - 200)) delete cache[k];
+  try { writeFileSync(file, JSON.stringify(cache)); } catch {}
+}
+
+function startOsmJob(key, query, city, limit, file, fetchImpl) {
+  if (osmJobs.has(key)) return;
+  const job = (async () => {
+    try {
+      const items = await searchOSM({ query, city, limit, fetchImpl, timeoutMs: 240000 });
+      const cache = readOsmCache(file);
+      cache[key] = { at: Date.now(), items };
+      writeOsmCache(file, cache);
+      console.log(`[osm] ${key}: ${items.length}`);
+    } catch (e) {
+      console.log(`[osm] ${key}: ошибка ${e.message}`);
+    } finally {
+      osmJobs.delete(key);
+    }
+  })();
+  osmJobs.set(key, job);
+}
+
 export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = search2gis, fetchImpl = fetch } = {}) {
   const store = createStore(path.join(dataDir, "leads.json"));
   const profileFile = path.join(dataDir, "profile.json");
   const ordersFile = path.join(dataDir, "avito-orders.json");
   const jobsFile = path.join(dataDir, "jobs.json");
+  const osmCacheFile = path.join(dataDir, "osm-cache.json");
 
   const loadProfile = () => {
     let saved = {};
@@ -199,24 +233,43 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
       return { ok: true, answer: String(raw).slice(0, 100) };
     }
 
-    // Поиск по нескольким источникам сразу: Яндекс.Карты, 2ГИС, ЕГРЮЛ.
+    // Поиск по нескольким источникам сразу: OpenStreetMap, Яндекс.Карты, 2ГИС, ЕГРЮЛ.
     if (method === "POST" && p === "/api/discover") {
       const prof = loadProfile();
       const query = String(body.query || "").trim();
       if (!query) return { httpStatus: 400, error: "Укажите нишу или услугу" };
+      const city = String(body.city || "").trim();
       const sources = Array.isArray(body.sources) && body.sources.length ? body.sources : ["egrul"];
+      const limit = Number(body.limit) || 40;
+      // OSM: публичные зеркала Overpass медленные, а запрос к приложению живёт 30 секунд.
+      // Поэтому сбор идёт в фоне, а пользователь сразу получает то, что уже есть в кэше.
+      const osmKey = `${query.toLowerCase()}|${city.toLowerCase()}`;
+      const cache = readOsmCache(osmCacheFile);
+      const cached = cache[osmKey];
+      const fresh = cached && Date.now() - cached.at < 24 * 3600 * 1000;
+      const osmLive = !sources.includes("osm");
+      if (sources.includes("osm") && !fresh) startOsmJob(osmKey, query, city, limit, osmCacheFile, fetchImpl);
       const res = await discover({
         query,
-        city: String(body.city || "").trim(),
+        city,
         sources,
         profile: prof,
-        limit: Number(body.limit) || 40,
+        limit,
         fetchImpl,
+        osmCache: fresh ? cached.items : null,
+        osmLive,
       });
       const leads = store.load();
       const add = addLeads(leads, res.items.map((x) => ({ ...x, niche: query, service: query })));
       store.save(leads);
-      return { ...add, found: res.items.length, errors: res.errors };
+      return {
+        ...add,
+        found: res.items.length,
+        errors: res.errors,
+        cached: Boolean(fresh),
+        osmPending: sources.includes("osm") && !fresh,
+        osmNote: sources.includes("osm") && !fresh ? "OpenStreetMap собирается в фоне — обновите страницу через минуту" : "",
+      };
     }
 
     // Заказы Авито как источник подбора: превращаем в лиды одним запросом.
@@ -281,6 +334,31 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
       );
       store.save(leads);
       return { ...add, orders: picks.length };
+    }
+
+    // Импорт лидов из внешнего сборщика OSM: воркспейс ходит по Overpass без лимитов,
+    // а приложение только принимает готовую выдачу.
+    if (method === "POST" && p === "/api/leads/import") {
+      const items = Array.isArray(body.items) ? body.items : [];
+      if (!items.length) return { httpStatus: 400, error: "Нет данных для импорта" };
+      const leads = store.load();
+      const add = addLeads(
+        leads,
+        items.map((x) => ({
+          name: String(x.name || "").trim(),
+          niche: String(x.niche || body.niche || "").trim(),
+          city: String(x.city || body.city || "").trim(),
+          source: x.source ? String(x.source) : "OpenStreetMap",
+          service: String(x.service || body.niche || "").trim(),
+          url: String(x.url || ""),
+          phone: String(x.phone || ""),
+          site: String(x.site || ""),
+          telegram: String(x.telegram || ""),
+          notes: String(x.notes || ""),
+        }))
+      );
+      store.save(leads);
+      return { ...add, imported: items.length };
     }
 
     if (method === "POST" && p === "/api/search") {
@@ -473,5 +551,11 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
 if (import.meta.url === `file://${process.argv[1]}`) {
   const app = createApp();
   const port = Number(process.env.PORT || 3000);
-  createServer(app.handler).listen(port, "0.0.0.0", () => console.log(`lead-radar v2 на ${port}`));
+  createServer(app.handler).listen(port, "0.0.0.0", () => {
+    console.log(`lead-radar v2 на ${port}`);
+    // Прогрев кэша OSM: базовые ниши для Москвы собираются сразу при старте.
+    const warm = ["Стоматология", "Психолог", "Барбершоп", "Клининг", "Ремонт квартир", "Юрист", "Стоматолог"];
+    const cacheFile = path.join(process.env.DATA_DIR || "/data", "osm-cache.json");
+    for (const q of warm) startOsmJob(`${q.toLowerCase()}|москва`, q, "Москва", 40, cacheFile, fetch);
+  });
 }

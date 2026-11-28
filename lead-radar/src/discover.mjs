@@ -1,8 +1,9 @@
-// Сбор компаний из нескольких источников сразу: Яндекс.Карты, 2ГИС, ЕГРЮЛ.
+// Сбор компаний из нескольких источников сразу: OpenStreetMap, Яндекс.Карты, 2ГИС, ЕГРЮЛ.
 // Каждый источник отключается сам, если нет ключа или он вернул ошибку: остальные не ломаются.
 import { searchYandex } from "./yandex.mjs";
 import { search2gis } from "./twogis.mjs";
 import { searchEgrul } from "./egrul.mjs";
+import { searchOSM } from "./osm.mjs";
 
 // Ниши, по которым ищем бизнес, которому есть что предложить: лендинг, бот, автоматизация.
 // Порядок = порядок кнопок в интерфейсе: сверху самые частые и быстрые.
@@ -69,7 +70,7 @@ export function dedupe(items) {
   return out;
 }
 
-export async function discover({ query, city = "", sources = [], profile = {}, limit = 40, fetchImpl = fetch }) {
+export async function discover({ query, city = "", sources = [], profile = {}, limit = 40, fetchImpl = fetch, osmCache = null, onOsm = null, osmLive = true }) {
   const jobs = [];
   if (sources.includes("yandex") && profile.yandexKey) {
     jobs.push(
@@ -91,6 +92,24 @@ export async function discover({ query, city = "", sources = [], profile = {}, l
         .then((r) => r.map((x) => ({ ...x, city: x.city || x.region || city, site: "", phone: "", telegram: "" })))
         .catch((e) => ({ __error: "ЕГРЮЛ: " + e.message, __empty: [] }))
     );
+  }
+  if (sources.includes("osm")) {
+    if (!osmLive) {
+      // Живой запрос идёт в фоне: отдаём только то, что уже есть в кэше.
+      jobs.push(Promise.resolve((osmCache || []).map((x) => ({ ...x, city: x.city || city }))));
+    } else if (osmCache) {
+      jobs.push(Promise.resolve(osmCache.map((x) => ({ ...x, city: x.city || city }))));
+    } else {
+      jobs.push(
+        searchOSM({ query, city, limit, fetchImpl })
+          .then((r) => {
+            const items = r.map((x) => ({ ...x, city: x.city || city }));
+            try { onOsm?.(items); } catch {}
+            return items;
+          })
+          .catch((e) => ({ __error: "OpenStreetMap: " + e.message, __empty: [] }))
+      );
+    }
   }
   const settled = await Promise.all(jobs);
   const errors = [];

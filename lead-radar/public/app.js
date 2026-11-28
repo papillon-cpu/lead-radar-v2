@@ -251,12 +251,13 @@ async function doSearch() {
   $("#searchBtn").disabled = true;
   try {
     const parts = [];
-    if (sources.includes("egrul") || sources.includes("yandex")) {
+    if (sources.includes("egrul") || sources.includes("yandex") || sources.includes("osm")) {
       const r = await api("/api/discover", {
         method: "POST",
         body: { query: q, city: $("#city").value.trim(), sources: sources.filter((s) => s !== "avito") },
       });
       parts.push(`найдено ${r.found}, добавлено ${r.added}`);
+      if (r.osmPending) parts.push(r.osmNote || "OpenStreetMap собирается в фоне");
       if (r.errors?.length) parts.push(r.errors.join("; "));
     }
     if (sources.includes("avito")) {
