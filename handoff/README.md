@@ -62,7 +62,7 @@
 
 ### 2.2 Новый эндпоинт импорта лидов
 
-`POST /api/leads/import` в `lead-radar/src/server.mjs`. Принимает готовые лиды извне:
+`POST /api/leads/import` и `POST /api/leads/delete` (с `{"id":"..."}`) в `lead-radar/src/server.mjs`. Принимает готовые лиды извне:
 ```
 { items: [ { name, niche, city, source, service, url, phone, site, telegram, notes } ] }
 ```
@@ -95,7 +95,7 @@
 ```
 node collect.mjs
 ```
-Логика импорта — `POST /api/leads/import` с `source: "OpenStreetMap"`.
+Логика импорта — `POST /api/leads/import` и `POST /api/leads/delete` (с `{"id":"..."}`) с `source: "OpenStreetMap"`.
 
 ### 2.5 Категории и оценка
 
@@ -239,7 +239,7 @@ Telegram Web открыт на `https://web.telegram.org/k/`, показывае
 
 ## 7. Что сделать первым
 
-1. Прочитать разделы 2.1–2.5 и забрать код: `lead-radar/src/osm.mjs`, `POST /api/leads/import` из `server.mjs`, `jobs.mjs`, категории из `discover.mjs`.
+1. Прочитать разделы 2.1–2.5 и забрать код: `lead-radar/src/osm.mjs`, `POST /api/leads/import` и `POST /api/leads/delete` (с `{"id":"..."}`) из `server.mjs`, `jobs.mjs`, категории из `discover.mjs`.
 2. Перенести `scripts/collect.mjs` из этого пакета в свой репозиторий и поставить на cron.
 3. Забрать `data/leads.json` и `data/jobs.json` в свою базу.
 4. Проверить форму заявок: `https://leads-form.spru.run/` — куда уходят заявки с 5 лендингов.
