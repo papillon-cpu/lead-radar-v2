@@ -112,6 +112,20 @@ export async function scoreOrderWithAI(order, profile = {}, opts = {}) {
   };
 }
 
+/** Черновик отклика на заказ с площадки: что написать заказчику. */
+export async function jobReplyDraft(order, profile = {}, opts = {}) {
+  const raw = await askAI({
+    ...opts,
+    system: `Ты пишешь отклик на заказ с биржи фриланса от лица разработчика.
+Правила: 3-7 предложений, от первого лица; без markdown; без выдуманных цифр, отзывов, опыта и сроков.
+Обязательно: предложи конкретный первый шаг (что сделаешь по задаче и сколько это займёт по твоей оценке), дай ссылку на портфолио из профиля, закончи одним вопросом.
+Не пиши «мы команда профессионалов» и не перечисляй услуги списком. Только plain text.`,
+    user: `Заказ: ${order.title || "(без названия)"}\nОписание: ${(order.text || "").slice(0, 1500)}\nБюджет: ${order.budget || "не указан"}\nПлощадка: ${order.source || ""}\nУслуги, которые подходят: ${(order.services || []).join(", ") || "не определены"}\nПрофиль: ${JSON.stringify(profile || {})}`,
+  });
+  if (!raw) return null;
+  return raw.trim().slice(0, 2500);
+}
+
 /** Черновик сообщения холодному лиду с проверкой сайта. */
 export async function messageWithAI(lead, audit, profile = {}, opts = {}) {
   const raw = await askAI({

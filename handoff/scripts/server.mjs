@@ -13,7 +13,7 @@ import { CATEGORIES, CATEGORY_GROUPS, discover } from "./discover.mjs";
 import { searchOSM } from "./osm.mjs";
 import { analyzeOrder, summarize } from "./avito.mjs";
 import { collectJobs, JOB_SOURCES } from "./jobs.mjs";
-import { AI_PROVIDERS, askAI, messageWithAI, parseJSON, scoreOrderWithAI } from "./ai.mjs";
+import { AI_PROVIDERS, askAI, jobReplyDraft, messageWithAI, parseJSON, scoreOrderWithAI } from "./ai.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA_DIR = process.env.DATA_DIR || "/data";
@@ -361,6 +361,27 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
     if (method === "GET" && p === "/api/jobs") {
       const jobs = loadJobs();
       return { sources: JOB_SOURCES, total: jobs.length, orders: jobs };
+    }
+
+    // Черновик отклика на заказ: что писать заказчику.
+    if (method === "POST" && p === "/api/jobs/draft") {
+      const prof = loadProfile();
+      const jobs = loadJobs();
+      const ids = Array.isArray(body.ids) && body.ids.length ? new Set(body.ids.map(String)) : null;
+      const wanted = jobs.filter((o) => !ids || ids.has(String(o.id)) || ids.has(String(o.url)));
+      const out = [];
+      for (const o of wanted.slice(0, 20)) {
+        let text = null;
+        try {
+          text = await jobReplyDraft(o, prof, aiOpts(prof));
+        } catch {
+          text = null;
+        }
+        // Запасной вариант по шаблону, если AI не ответил или ответил пустым.
+        if (!text) text = buildOrderReply(`${o.title || ""}\n${o.text || ""}`, prof);
+        out.push({ id: o.id, url: o.url, title: o.title, budget: o.budget, source: o.source, draft: text });
+      }
+      return { drafts: out, count: out.length };
     }
 
     if (method === "POST" && p === "/api/jobs/collect") {
