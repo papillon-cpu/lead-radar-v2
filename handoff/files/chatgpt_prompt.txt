@@ -10,6 +10,42 @@ https://github.com/papillon-cpu/lead-radar-v2  (папка handoff/).
  - весь хвост открытых задач (раздел 4),
  - грабли, которые уже наступали (раздел 2.1 и 6).
 
+ТОЧКА ПРОДОЛЖЕНИЯ (обновлено 28.11, 18:20 МСК)
+=============================================
+Spru отдал проект из-за лимита токенов. Состояние на момент передачи:
+
+Лид-радар (живой): https://lead-radar.spru.run/  app dc0cd6
+  - 2310 лидов, 1949 с телефоном, 1606 с сайтом, 1878 с готовым первым
+    сообщением, 1218 «горячих» (нужен сайт), 71 город, 45 ниш
+  - 234 заказа с площадок, 297 лендингов-превью
+  - у всех 2310 лидов есть аудит сайта, у 1878 — черновик сообщения
+
+Что сделано и работает (НЕ переделывай, проверь и используй):
+  - сбор OSM по 71 городу, скрипт handoff/scripts/collect.mjs, зеркало
+    https://maps.mail.ru/osm/tools/overpass/api/interpreter рабочее
+  - дедупликация normName()/normCity() в lead-radar/src/crm.mjs
+  - шаблоны сообщений: ниша в кавычках, без источника данных, город в
+    скобках — пересобрать все 1878 при необходимости:
+    POST /api/prepare {"ids":[...],"rebuild":true,"onlyRules":true}
+  - «горячие» лиды: isHotLead() в src/server.mjs, выгрузка
+    GET /api/leads.csv?hot=1&phone=1
+  - фильтр CSV на сервере: GET /api/leads.csv?city=...&niche=...&phone=1&nosite=1&hot=1
+  - отклики на заказы: POST /api/jobs/draft {"ids":[url...]}, готовые лежат в
+    handoff/files/job_replies.csv и job_replies.md (64 заказа из 234)
+  - отметка «Написали»: POST /api/lead/<id>/contacted
+
+Новые файлы, которых не было в прошлой передаче (взять из архива):
+  - handoff/files/job_replies.csv, handoff/files/job_replies.md
+  - План холодных звонков.csv / .md — 140 лидов, 20 в день, с текстами
+  - Горячие лиды.xlsx — 1165 строк, фильтры, кликабельные лендинги
+
+Твои первые действия:
+  1. GET https://lead-radar.spru.run/api/state — снять свежий снимок
+  2. Развернуть свой лид-радар с модулями из handoff/lead-radar/src/
+  3. Перенести collect.mjs на cron, иначе лиды перестанут пополняться
+  4. Проверить https://leads-form.spru.run/ — общий бэкенд 5 лендингов
+  5. Версию Spru НЕ сносить, пока Никитос не подтвердит
+
 Твой первый шаг: прочитай README целиком и напиши Никитос короткий план
 из 5-7 пунктов, что ты забираешь и в каком порядке. Потом приступай.
 
@@ -20,7 +56,7 @@ https://github.com/papillon-cpu/lead-radar-v2  (папка handoff/).
 2. Сборщик OSM лежит в handoff/scripts/collect.mjs - перенеси его в свой
    проект и поставь на cron, иначе лиды перестанут пополняться.
 3. Данные бери через API: GET https://lead-radar.spru.run/api/state
-   (2049+ лидов) и GET https://lead-radar.spru.run/api/jobs?limit=500 (234 заказа).
+   (2310 лидов на 28.11 вечером, цифра растёт) и GET https://lead-radar.spru.run/api/jobs?limit=500 (234 заказа).
    Копии лежат рядом в ZIP-пакете (папка data/): leads.json, jobs.json, leads.csv, landings.json.
    Снимок на 28.11, цифра растёт - всегда бери свежее через API.
 4. Проверь форму заявок: https://leads-form.spru.run/ - это общий бэкенд для
