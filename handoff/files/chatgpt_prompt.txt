@@ -20,7 +20,7 @@ https://github.com/papillon-cpu/lead-radar-v2  (папка handoff/).
 2. Сборщик OSM лежит в handoff/scripts/collect.mjs - перенеси его в свой
    проект и поставь на cron, иначе лиды перестанут пополняться.
 3. Данные бери через API: GET https://lead-radar.spru.run/api/state
-   (1480+ лидов) и GET https://lead-radar.spru.run/api/jobs?limit=500 (222 заказа).
+   (1490+ лидов) и GET https://lead-radar.spru.run/api/jobs?limit=500 (226 заказов).
    Копии лежат рядом в ZIP-пакете (папка data/): leads.json, jobs.json, leads.csv, landings.json.
    Снимок на 28.11, цифра растёт - всегда бери свежее через API.
 4. Проверь форму заявок: https://leads-form.spru.run/ - это общий бэкенд для

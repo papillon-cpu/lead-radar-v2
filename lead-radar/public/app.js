@@ -54,6 +54,7 @@ async function load() {
   state.categoryGroups = data.categoryGroups || [];
   renderCats();
   renderCityFilter();
+  renderNicheFilter();
   renderQueue();
   renderSettings();
   $("#queueCount").textContent = `${state.leads.filter((l) => ACTIVE.includes(l.status)).length} в очереди`;
@@ -85,11 +86,13 @@ function visibleLeads() {
   const onlyActive = $("#onlyActive").checked;
   const onlyPhone = $("#onlyPhone").checked;
   const citySel = $("#cityFilter") ? $("#cityFilter").value : "";
+  const nicheSel = $("#nicheFilter") ? $("#nicheFilter").value : "";
   const f = $("#filter").value.trim().toLowerCase();
   return state.leads.filter((l) => {
     if (onlyActive && !ACTIVE.includes(l.status)) return false;
     if (onlyPhone && !l.phone) return false;
     if (citySel && l.city !== citySel) return false;
+    if (nicheSel && l.niche !== nicheSel) return false;
     if (!f) return true;
     return (l.name + " " + l.city + " " + l.niche).toLowerCase().includes(f);
   });
@@ -107,6 +110,21 @@ function renderCityFilter() {
   sel.innerHTML =
     '<option value="">Все города (' + state.leads.length + ")</option>" +
     cities.map((c) => `<option value="${esc(c)}">${esc(c)} (${counts[c]})</option>`).join("");
+  sel.value = cur;
+}
+
+function renderNicheFilter() {
+  const sel = $("#nicheFilter");
+  if (!sel) return;
+  const cur = sel.value;
+  const counts = {};
+  state.leads.forEach((l) => {
+    if (l.niche) counts[l.niche] = (counts[l.niche] || 0) + 1;
+  });
+  const niches = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  sel.innerHTML =
+    '<option value="">Все ниши (' + Object.keys(counts).length + ")</option>" +
+    niches.map((n) => `<option value="${esc(n)}">${esc(n)} (${counts[n]})</option>`).join("");
   sel.value = cur;
 }
 
@@ -354,6 +372,7 @@ $("#filter").oninput = renderQueue;
 $("#onlyActive").onchange = renderQueue;
 $("#onlyPhone").onchange = renderQueue;
 $("#cityFilter").onchange = renderQueue;
+$("#nicheFilter").onchange = renderQueue;
 $("#refreshOrders").onclick = loadOrders;
 $("#importAvito").onclick = async () => {
   const r = await api("/api/avito/queue", { method: "POST", body: {} });
