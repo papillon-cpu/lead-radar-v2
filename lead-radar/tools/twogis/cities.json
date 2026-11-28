@@ -1,0 +1,10 @@
+{
+  "moscow": { "name": "Москва", "slug": "moscow" },
+  "spb": { "name": "Санкт-Петербург", "slug": "spb" },
+  "kazan": { "name": "Казань", "slug": "kazan" },
+  "ekaterinburg": { "name": "Екатеринбург", "slug": "ekaterinburg" },
+  "novosibirsk": { "name": "Новосибирск", "slug": "novosibirsk" },
+  "nizhniy-novgorod": { "name": "Нижний Новгород", "slug": "nizhniy-novgorod" },
+  "krasnodar": { "name": "Краснодар", "slug": "krasnodar" },
+  "chelyabinsk": { "name": "Челябинск", "slug": "chelyabinsk" }
+}

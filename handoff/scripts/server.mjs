@@ -21,6 +21,15 @@ const PUBLIC_DIR = path.join(ROOT, "public");
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8" };
 
+// Промис с жёстким таймаутом: не даём запросу висеть до gateway-таймаута.
+function withTimeout(promise, ms) {
+  let timer;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout")), ms);
+  });
+  return Promise.race([promise, guard]).finally(() => clearTimeout(timer));
+}
+
 // ---------- OpenStreetMap: фоновый сбор с кэшем на диске ----------
 
 const osmJobs = new Map(); // ключ -> промис, чтобы не запускать одно и то же дважды
@@ -329,7 +338,7 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
         errors: res.errors,
         cached: Boolean(fresh),
         osmPending: sources.includes("osm") && !fresh,
-        osmNote: sources.includes("osm") && !fresh ? "OpenStreetMap собирается в фоне — обновите страницу через минуту" : "",
+        osmNote: sources.includes("osm") && !fresh ? "Городская карта собирается в фоне — обновите страницу через минуту" : "",
       };
     }
 
@@ -443,6 +452,27 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
       return { ...add, imported: items.length };
     }
 
+    // Волновой сбор: приложение само ходит в городской справочник и отдаёт готовые карточки.
+    // Воркспейс складывает их в приватный датасет и импортирует через /api/leads/import.
+    if (method === "POST" && p === "/api/leads/collect") {
+      const niche = String(body.niche || body.query || "").trim();
+      const city = String(body.city || "").trim();
+      if (!niche) return { httpStatus: 400, error: "Укажите нишу" };
+      const pages = Math.min(Math.max(Number(body.pages) || 1, 1), 10);
+      const limit = Math.min(Math.max(Number(body.limit) || 200, 1), 500);
+      try {
+        // Каталоговый API 2ГИС недоступен из контейнера приложения — обрываемся быстро,
+        // чтобы запрос не висел до gateway-таймаута.
+        const items = await withTimeout(search({ query: niche, city, pages, limit }), 20000);
+        return { items, count: items.length, niche, city };
+      } catch (e) {
+        return {
+          httpStatus: 502,
+          error: "2ГИС недоступен из приложения (TCP-таймаут до catalog.api.2gis.ru). Сбор 2ГИС идёт через браузерный коллектор.",
+        };
+      }
+    }
+
     if (method === "POST" && p === "/api/leads/delete") {
       const id = String(body.id || "").trim();
       if (!id) return { httpStatus: 400, error: "Нужен id лида" };
@@ -489,20 +519,33 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
       const rebuild = body.rebuild === true || body.rebuild === 1 || body.rebuild === "1";
       // onlyRules=1 — пересобрать только по шаблону, без обращения к AI (быстро и бесплатно).
       const onlyRules = body.onlyRules === true || body.onlyRules === 1 || body.onlyRules === "1";
+      // skipAudit=1 — не ходить на сайт вообще: черновик по шаблону без проверки.
+      // Нужен для массового прохода по тысячам лидов, где проверка сайта занимает секунды.
+      const skipAudit = body.skipAudit === true || body.skipAudit === 1 || body.skipAudit === "1";
+      // fastAudit=1 — короткий таймаут проверки сайта (5 с вместо 12): для массового аудита.
+      const fastAudit = body.fastAudit === true || body.fastAudit === 1 || body.fastAudit === "1";
       let audited = 0;
       let drafted = 0;
-      for (const l of todo) {
-        if (!l.audit) {
-          l.audit = await audit(l.site);
-          audited++;
-        }
-        if (!l.messages || rebuild) {
-          const ai = onlyRules ? null : await messageWithAI(l, l.audit, prof, aiOpts(prof)).catch(() => null);
-          l.messages = ai?.text ? { ...buildMessages(l, l.audit, prof), first: ai.text, ai: true } : buildMessages(l, l.audit, prof);
-          drafted++;
-        }
-        if (l.status === "new") l.status = "audited";
-        touch(l);
+      // Проверки сайтов и генерация текста идут пачками параллельно: иначе батч из 40 лидов
+      // не укладывается в лимит шлюза (60 секунд) из-за медленных и мёртвых сайтов.
+      const CONCURRENCY = 8;
+      for (let i = 0; i < todo.length; i += CONCURRENCY) {
+        const slice = todo.slice(i, i + CONCURRENCY);
+        await Promise.all(
+          slice.map(async (l) => {
+            if (!l.audit && !skipAudit) {
+              l.audit = fastAudit ? await audit(l.site, { timeoutMs: 5000 }) : await audit(l.site);
+              audited++;
+            }
+            if (!l.messages || !l.messages.first || rebuild) {
+              const ai = onlyRules ? null : await messageWithAI(l, l.audit, prof, aiOpts(prof)).catch(() => null);
+              l.messages = ai?.text ? { ...buildMessages(l, l.audit, prof), first: ai.text, ai: true } : buildMessages(l, l.audit, prof);
+              drafted++;
+            }
+            if (l.status === "new") l.status = "audited";
+            touch(l);
+          })
+        );
       }
       store.save(leads);
       return { prepared: todo.length, audited, drafted };

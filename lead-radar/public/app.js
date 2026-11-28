@@ -477,7 +477,7 @@ async function doSearch() {
   $("#searchBtn").disabled = true;
   try {
     const parts = [];
-    if (sources.includes("egrul") || sources.includes("yandex") || sources.includes("osm")) {
+    if (sources.includes("egrul") || sources.includes("yandex") || sources.includes("ymaps") || sources.includes("osm") || sources.includes("twogis")) {
       const r = await api("/api/discover", {
         method: "POST",
         body: { query: q, city: $("#city").value.trim(), sources: sources.filter((s) => s !== "avito") },

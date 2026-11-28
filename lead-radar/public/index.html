@@ -33,8 +33,10 @@
       </label>
       <div class="label">ИСТОЧНИКИ ПОИСКА</div>
       <div class="srcs">
-        <label class="src"><input type="checkbox" name="src" value="yandex" /> Яндекс</label>
+        <label class="src"><input type="checkbox" name="src" value="ymaps" checked /> Яндекс.Карты</label>
+        <label class="src"><input type="checkbox" name="src" value="yandex" /> Яндекс API</label>
         <label class="src"><input type="checkbox" name="src" value="osm" checked /> OpenStreetMap</label>
+        <label class="src"><input type="checkbox" name="src" value="twogis" checked /> 2ГИС</label>
         <label class="src"><input type="checkbox" name="src" value="avito" checked /> Авито</label>
         <label class="src"><input type="checkbox" name="src" value="egrul" checked /> ЕГИС</label>
       </div>
@@ -135,7 +137,7 @@
     <label>Модель<input id="sModel" placeholder="например openai/gpt-4o-mini" /></label>
     <label>Ключ ИИ<input id="sAiKey" type="password" placeholder="не показывается" /></label>
     <label>Ключ Яндекс.Карт<input id="sYandexKey" type="password" placeholder="поиск по организациям" /></label>
-    <label>Ключ 2ГИС<input id="s2gisKey" type="password" placeholder="dev.2gis.ru" /></label>
+    <label>Ключ 2ГИС — не обязательно<input id="s2gisKey" type="password" placeholder="dev.2gis.ru" /></label>
     <div class="row">
       <button value="save" class="primary">Сохранить</button>
       <button value="test" id="testAi">Проверить ИИ</button>

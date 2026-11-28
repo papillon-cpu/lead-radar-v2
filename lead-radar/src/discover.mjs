@@ -1,6 +1,7 @@
 // Сбор компаний из нескольких источников сразу: OpenStreetMap, Яндекс.Карты, 2ГИС, ЕГРЮЛ.
 // Каждый источник отключается сам, если нет ключа или он вернул ошибку: остальные не ломаются.
 import { searchYandex } from "./yandex.mjs";
+import { searchYandexMaps } from "./ymaps.mjs";
 import { search2gis } from "./twogis.mjs";
 import { searchEgrul } from "./egrul.mjs";
 import { searchOSM } from "./osm.mjs";
@@ -79,11 +80,20 @@ export async function discover({ query, city = "", sources = [], profile = {}, l
         .catch((e) => ({ __error: "Яндекс.Карты: " + e.message, __empty: [] }))
     );
   }
-  if (sources.includes("twogis") && profile.twogisKey) {
+  if (sources.includes("ymaps")) {
+    // Яндекс.Карты без ключа: данные берутся из состояния самой страницы поиска.
     jobs.push(
-      search2gis({ query, city, key: profile.twogisKey, pages: 2, fetchImpl })
+      searchYandexMaps({ query, city, limit, fetchImpl })
         .then((r) => r.map((x) => ({ ...x, city: x.city || city })))
-        .catch((e) => ({ __error: "2ГИС: " + e.message, __empty: [] }))
+        .catch((e) => ({ __error: "Яндекс.Карты (без ключа): " + e.message, __empty: [] }))
+    );
+  }
+  if (sources.includes("twogis")) {
+    // Городской справочник без ключа: подпись запроса воспроизводится на стороне сервера.
+    jobs.push(
+      search2gis({ query, city, key: profile.twogisKey, pages: 2, limit, fetchImpl })
+        .then((r) => r.map((x) => ({ ...x, city: x.city || city })))
+        .catch((e) => ({ __error: "Городской справочник: " + e.message, __empty: [] }))
     );
   }
   if (sources.includes("egrul")) {
@@ -107,7 +117,7 @@ export async function discover({ query, city = "", sources = [], profile = {}, l
             try { onOsm?.(items); } catch {}
             return items;
           })
-          .catch((e) => ({ __error: "OpenStreetMap: " + e.message, __empty: [] }))
+          .catch((e) => ({ __error: "Городская карта: " + e.message, __empty: [] }))
       );
     }
   }
