@@ -204,6 +204,7 @@ function renderCard(l) {
       <button class="primary" data-act="audit">Проверить сайт</button>
       <button data-act="message">Составить сообщение</button>
       <button data-act="landing">Лендинг-превью</button>
+      <button data-act="contacted" class="${l.status === "contacted" ? "" : "primary"}">${l.status === "contacted" ? "✓ Написали" : "✍️ Отметить: написал"}</button>
     </div>
     <div id="cardOut"></div>
     <div class="label">ДАННЫЕ КЛИЕНТА</div>
@@ -240,6 +241,10 @@ function renderCard(l) {
         const r = await api(`/api/lead/${l.id}/landing`, { method: "POST", body: {} });
         out.innerHTML = `<div class="msgbox">Превью готово: <a href="${r.url}" target="_blank">${r.url}</a></div>`;
         loadLandings();
+      }
+      if (act === "contacted") {
+        await api(`/api/lead/${l.id}/contacted`, { method: "POST", body: {} });
+        out.innerHTML = `<div class="msgbox">Отмечено как «Написали». Напомню через 3 дня.</div>`;
       }
       await load();
       const fresh = findLead(l.id);
@@ -381,6 +386,60 @@ async function loadJobs() {
     $("#jobsBox").textContent = "Не удалось загрузить заказы с площадок";
   }
 }
+
+// Черновики откликов на заказы: берём текущий отфильтрованный список.
+$("#draftJobs").onclick = async (e) => {
+  e.target.disabled = true;
+  const old = e.target.textContent;
+  e.target.textContent = "Пишу черновики…";
+  const box = $("#jobsDraftBox");
+  box.innerHTML = '<span class="muted small">Собираю черновики откликов, это занимает до минуты…</span>';
+  try {
+    const list = (await api("/api/jobs")).orders || [];
+    const onlyRelevant = $("#jobsRelevant") && $("#jobsRelevant").checked;
+    const srcSel = $("#jobsSource") ? $("#jobsSource").value : "";
+    let use = list;
+    if (srcSel) use = use.filter((o) => o.source === srcSel);
+    if (onlyRelevant) use = use.filter(jobIsRelevant);
+    use = use.slice().sort((a, b) => {
+      const sc = (b.score || 0) - (a.score || 0);
+      if (sc !== 0) return sc;
+      return jobBudgetNum(b) - jobBudgetNum(a);
+    }).slice(0, 20);
+    if (!use.length) {
+      box.innerHTML = '<span class="muted small">Нет заказов под текущий фильтр.</span>';
+      return;
+    }
+    const r = await api("/api/jobs/draft", { method: "POST", body: { ids: use.map((o) => o.url) } });
+    const drafts = r.drafts || [];
+    box.innerHTML =
+      drafts
+        .map(
+          (d) =>
+            `<details class="draftbox"><summary>${esc(d.title || "").slice(0, 90)}` +
+            `<span class="muted small"> · ${esc(d.source || "")}${d.budget ? " · " + esc(d.budget) : ""}</span></summary>` +
+            `<pre class="drafttext">${esc(d.draft || "")}</pre>` +
+            `<div class="row"><a class="btn small" href="${esc(d.url || "")}" target="_blank" rel="noopener">Открыть заказ</a>` +
+            `<button class="small" data-copy="${esc(d.draft || "")}">Скопировать</button></div></details>`
+        )
+        .join("") || '<span class="muted small">Черновики не получились.</span>';
+    box.querySelectorAll("button[data-copy]").forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(b.dataset.copy);
+          b.textContent = "Скопировано";
+        } catch {
+          b.textContent = "Не вышло";
+        }
+      };
+    });
+  } catch (err) {
+    box.innerHTML = '<span class="muted small">Ошибка: ' + esc(err.message) + "</span>";
+  } finally {
+    e.target.disabled = false;
+    e.target.textContent = old;
+  }
+};
 
 $("#collectJobs").onclick = async (e) => {
   e.target.disabled = true;
