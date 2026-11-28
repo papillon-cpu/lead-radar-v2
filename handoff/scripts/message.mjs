@@ -28,10 +28,11 @@ export function buildMessages(lead, audit, profile = {}) {
   const seed = lead.id || lead.name || "x";
   const who = p.name ? `Меня зовут ${p.name}.` : "";
   const company = lead.name ? `«${lead.name}»` : "вашу компанию";
-  const where = lead.source ? ` на ${lead.source}` : " в интернете";
-  const service = lead.service ? ` У вас отдельно есть ${lead.service}.` : "";
+  // Нишу берём в кавычки: так не нужно склонять по падежам («для маникюра» / «для Маникюр»).
+  const where = lead.city ? ` (${lead.city})` : "";
+  const service = lead.niche ? ` Ваша ниша: «${lead.niche}».` : "";
   const finding = topFinding(audit);
-  const niche = lead.niche ? ` для ${lead.niche}` : "";
+  const niche = lead.niche ? ` — в том числе для ниши «${lead.niche}»` : "";
 
   const preview = p.freePreview ? " Могу сделать черновик первого экрана бесплатно, чтобы вы увидели, как это выглядело бы." : "";
   const portfolio = p.portfolio ? ` Мои работы: ${p.portfolio}` : "";

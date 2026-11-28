@@ -464,6 +464,10 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
       } else {
         todo = leads.filter((l) => !["won", "lost", "skip"].includes(l.status)).slice(0, n);
       }
+      // rebuild=1 — пересобрать сообщения даже у тех, кто их уже имеет (после правки шаблона).
+      const rebuild = body.rebuild === true || body.rebuild === 1 || body.rebuild === "1";
+      // onlyRules=1 — пересобрать только по шаблону, без обращения к AI (быстро и бесплатно).
+      const onlyRules = body.onlyRules === true || body.onlyRules === 1 || body.onlyRules === "1";
       let audited = 0;
       let drafted = 0;
       for (const l of todo) {
@@ -471,8 +475,8 @@ export function createApp({ dataDir = DATA_DIR, audit = auditSite, search = sear
           l.audit = await audit(l.site);
           audited++;
         }
-        if (!l.messages) {
-          const ai = await messageWithAI(l, l.audit, prof, aiOpts(prof)).catch(() => null);
+        if (!l.messages || rebuild) {
+          const ai = onlyRules ? null : await messageWithAI(l, l.audit, prof, aiOpts(prof)).catch(() => null);
           l.messages = ai?.text ? { ...buildMessages(l, l.audit, prof), first: ai.text, ai: true } : buildMessages(l, l.audit, prof);
           drafted++;
         }
