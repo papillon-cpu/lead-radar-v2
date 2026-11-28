@@ -260,15 +260,104 @@ async function loadOrders() {
   }
 }
 
+// Стемы ключевых слов: «бот» не должен ловиться внутри «работа»,
+// а «сайт» должен находить «сайта», «сайты», «сайт».
+const CODEC_STEMS = [
+  "сайт", "лендинг", "бот", "телеграм", "автоматиз", "python", "разработ",
+  "верстк", "frontend", "backend", "back-end", "парсер", "автоотвеч",
+  "нейросет", "нейро", "искусственн", "интеграц", "дороботк", "доработк",
+  "автоматизац", "программист", "разработчик", "программ", "софт",
+  "chatgpt", "gpt", "openai", "gemini", "claude", "cursor", "codex",
+  "prompt", "llm", "агент", "teleg", "telegram", "discord", "вк",
+];
+
+// В JS \b не работает с кириллицей (\w — только ASCII),
+// поэтому границы слов задаём вручную через [^а-яёa-z0-9].
+const CODEC_RE = new RegExp(
+  "(^|[^а-яёa-z0-9])(" +
+    CODEC_STEMS.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[а-яёa-z0-9]{0,3}").join("|") +
+    ")([^а-яёa-z0-9]|$)",
+  "i"
+);
+
+const AI_WORD_RE = /(^|[^а-яёa-z0-9])(ии|ai)([^а-яёa-z0-9]|$)/i;
+
+// Роли, которые не про разработку, даже если в тексте есть «сайт».
+const CODEC_NEG_RE = new RegExp(
+  "(^|[^а-яёa-z0-9])(" +
+    [
+      "smm", "смм", "копирайт", "сео", "seo", "дизайнер", "дизайн", "моушн",
+      "ассистент", "менеджер", "реклам", "маркетолог", "оператор", "модератор",
+      "аниматор", "иллюстратор", "фотограф", "видеограф", "рекрутер",
+      "бухгалтер", "юрист", "логист", "курьер", "продавец", "кассир",
+      "анимирован", "ролик", "монтаж", "озвучк", "ссылочн", "продвижени",
+      "аккаунт", "тг-канал", "вакансия", "подработк", "трафик", "лид",
+    ].join("|") +
+    ")([а-яёa-z0-9]{0,4})([^а-яёa-z0-9]|$)",
+  "i"
+);
+
+// Служебные фразы площадок («контакт заказчика — в боте») — не признак разработки.
+const CODEC_NOISE_RE =
+  /(^|[^а-яёa-z0-9])(в боте|в телеграм боте|контакт заказчика|заказчик в боте)([^а-яёa-z0-9]|$)/i;
+
+function jobIsRelevant(o) {
+  // services — это авто-теги площадки, они шумные; смотрим только на исходный текст.
+  let s = ((o.title || "") + " " + (o.text || "")).toLowerCase();
+  s = s.replace(CODEC_NOISE_RE, " ");
+  const isDev = CODEC_RE.test(s) || AI_WORD_RE.test(s);
+  if (!isDev) return false;
+  const t = (o.title || "").toLowerCase();
+  if (CODEC_NEG_RE.test(t) && !STRONG_DEV_RE.test(t)) return false;
+  return true;
+}
+
+// Прямое попадание в разработку — даже если в заголовке есть «менеджер» и т.п.
+const STRONG_DEV_RE =
+  /(разработ|программист|бот|лендинг|автоматизац|верстк|python|frontend|backend|back-end|api|интеграц|парсер|деплой|выкат)/i;
+
+// Числовое значение бюджета для сортировки: 20 000 ₽ -> 20000.
+function jobBudgetNum(o) {
+  const m = String(o.budget || "").match(/[\d\s\u00a0]+/);
+  if (!m) return 0;
+  const n = parseInt(m[0].replace(/[\s\u00a0]/g, ""), 10);
+  return Number.isFinite(n) ? n : 0;
+}
+
 async function loadJobs() {
   try {
     const r = await api("/api/jobs");
     const list = r.orders || [];
-    $("#jobsBox").innerHTML = list.length
-      ? `${list.length} заказов с площадок`
+    const onlyRelevant = $("#jobsRelevant") && $("#jobsRelevant").checked;
+    const srcSel = $("#jobsSource") ? $("#jobsSource").value : "";
+    let shown = list;
+    if (srcSel) shown = shown.filter((o) => o.source === srcSel);
+    const relevant = shown.filter(jobIsRelevant);
+    const use = (onlyRelevant ? relevant : shown).slice().sort((a, b) => {
+      const sc = (b.score || 0) - (a.score || 0);
+      if (sc !== 0) return sc;
+      return jobBudgetNum(b) - jobBudgetNum(a);
+    });
+    const srcCounts = {};
+    list.forEach((o) => {
+      if (o.source) srcCounts[o.source] = (srcCounts[o.source] || 0) + 1;
+    });
+    const srcSelEl = $("#jobsSource");
+    if (srcSelEl) {
+      const cur = srcSelEl.value;
+      srcSelEl.innerHTML =
+        '<option value="">Все площадки (' + list.length + ")</option>" +
+        Object.keys(srcCounts)
+          .sort((a, b) => srcCounts[b] - srcCounts[a])
+          .map((s) => `<option value="${esc(s)}">${esc(s)} (${srcCounts[s]})</option>`)
+          .join("");
+      srcSelEl.value = cur;
+    }
+    $("#jobsBox").innerHTML = use.length
+      ? `${list.length} заказов · ${relevant.length} подходят под сайты/ботов/автоматизацию · показано ${use.length}`
       : "Пока пусто — нажмите «Собрать заказы».";
-    $("#jobsList").innerHTML = list
-      .slice(0, 40)
+    $("#jobsList").innerHTML = use
+      .slice(0, 60)
       .map(
         (o, i) =>
           `<div class="jobrow"><span class="score">${o.score || 0}</span>` +
@@ -382,6 +471,8 @@ $("#onlyPhone").onchange = renderQueue;
 $("#cityFilter").onchange = renderQueue;
 $("#nicheFilter").onchange = renderQueue;
 $("#refreshOrders").onclick = loadOrders;
+if ($("#jobsRelevant")) $("#jobsRelevant").onchange = loadJobs;
+if ($("#jobsSource")) $("#jobsSource").onchange = loadJobs;
 $("#importAvito").onclick = async () => {
   const r = await api("/api/avito/queue", { method: "POST", body: {} });
   $("#ordersBox").textContent = `Добавлено в очередь: ${r.added}`;
