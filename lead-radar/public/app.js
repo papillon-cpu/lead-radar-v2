@@ -22,6 +22,29 @@ async function api(path, opts = {}) {
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+async function loadLandings() {
+  const box = $("#landings");
+  if (!box) return;
+  try {
+    const r = await api("/api/landings");
+    const list = r.landings || [];
+    if (!list.length) {
+      box.innerHTML = '<p class="muted small">Лендингов пока нет. Выбери лида без сайта в очереди и нажми «Сделать лендинг».</p>';
+      return;
+    }
+    box.innerHTML = list
+      .map(
+        (l) => `<a class="row space" style="text-decoration:none;color:inherit" href="${l.url}" target="_blank">
+        <div><b>${l.name}</b><div class="muted small">${l.niche || ""} · ${l.city || ""} · ${l.phone || "без телефона"}</div></div>
+        <span class="chip">открыть</span>
+      </a>`
+      )
+      .join("");
+  } catch (e) {
+    box.innerHTML = `<p class="muted small">Не удалось загрузить: ${e.message}</p>`;
+  }
+}
+
 async function load() {
   const data = await api("/api/state");
   state.leads = data.leads || [];
@@ -164,6 +187,7 @@ function renderCard(l) {
       if (act === "landing") {
         const r = await api(`/api/lead/${l.id}/landing`, { method: "POST", body: {} });
         out.innerHTML = `<div class="msgbox">Превью готово: <a href="${r.url}" target="_blank">${r.url}</a></div>`;
+        loadLandings();
       }
       await load();
       const fresh = findLead(l.id);
@@ -302,6 +326,7 @@ $("#searchBtn").onclick = doSearch;
 $("#csvBtn").onclick = () => {
   window.open("/api/leads.csv", "_blank");
 };
+$("#landingsBtn").onclick = loadLandings;
 $("#filter").oninput = renderQueue;
 $("#onlyActive").onchange = renderQueue;
 $("#onlyPhone").onchange = renderQueue;
@@ -353,3 +378,4 @@ $("#settings").addEventListener("close", async () => {
 load();
 loadOrders();
 loadJobs();
+loadLandings();
